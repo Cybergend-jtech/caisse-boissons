@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Caisse Café" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>Caisse Café & Boissons</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f6f8; color: #1a1d24; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+    .tab { flex: 1; padding: 10px 6px; border: 0; border-radius: 10px; background: #e2e6ec; font-weight: 600; font-size: 13px; }
+    .tab.active { background: #1d4ed8; color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .btn-membre { padding: 12px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; font-weight: 600; }
+    .btn-membre.actif { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
+    .tuile { position: relative; padding: 14px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; text-align: left; transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease; }
+    .tuile:active { transform: scale(0.96); }
+    .tuile.alerte { border-color: #dc2626; background: #fef2f2; }
+    .tuile.validee { border-color: #16a34a; background: #dcfce7; transform: scale(0.97); box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25); }
+    .flash-badge { position: absolute; top: 8px; right: 8px; background: #16a34a; color: #fff; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .badge-type { font-size: 11px; color: #475569; text-transform: uppercase; }
+    .qte-bar { display: flex; gap: 6px; margin: 12px 0; align-items: center; flex-wrap: wrap; }
+    .qte-btn { padding: 8px 13px; border-radius: 8px; border: 1px solid #94a3b8; background: #fff; font-weight: 700; }
+    .qte-btn.actif { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .alerte-box { background: #fee2e2; border: 1px solid #ef4444; color: #991b1b; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; }
+    .status-toast { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #dcfce7; border: 1px solid #86efac; color: #14532d; font-weight: 600; }
+    .card { background: #fff; padding: 12px; border-radius: 12px; margin-bottom: 10px; border: 1px solid #e2e8f0; }
+    .dette-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .row-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+    .histo-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px; text-align: center; font-size: 12px; }
+    .kpi strong { display: block; font-size: 14px; margin-top: 2px; }
+    .pill { display: inline-block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 999px; padding: 3px 9px; font-size: 12px; margin: 2px 4px 2px 0; }
+    .hidden { display: none; }
+    input, select, button.action { padding: 8px 10px; border-radius: 8px; border: 1px solid #cbd5e1; }
+    button.action { background: #1d4ed8; color: #fff; border: 0; font-weight: 600; }
+    button.secondary { background: #0f766e; color: #fff; border: 0; font-weight: 600; padding: 8px 10px; border-radius: 8px; }
+    button.muted { background: #64748b; color: #fff; border: 0; font-weight: 600; padding: 8px 10px; border-radius: 8px; }
+    button.danger { background: #dc2626; color: #fff; border: 0; font-weight: 600; padding: 8px 10px; border-radius: 8px; }
+    button.undo { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-weight: 600; padding: 6px 10px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div id="alerteZone" class="alerte-box hidden"></div>
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('conso', this)">Conso</button>
+    <button class="tab" onclick="showTab('dettes', this)">Dettes</button>
+    <button class="tab" onclick="showTab('gestion', this)">Stock & Config</button>
+  </div>
+
+  <div id="vue-conso">
+    <div id="membresGrid" class="grid"></div>
+    <div class="qte-bar">
+      <span>Quantité :</span>
+      <button class="qte-btn actif" onclick="setQte(1, this)">1</button>
+      <button class="qte-btn" onclick="setQte(2, this)">2</button>
+      <button class="qte-btn" onclick="setQte(3, this)">3</button>
+      <input id="qteLibre" type="number" min="1" placeholder="Libre" style="width:72px;" oninput="setQteLibre(this.value)" />
+    </div>
+    <div id="boissonsGrid" class="grid"></div>
+    <div id="statusMsg" class="status-toast hidden"></div>
+
+    <div class="card" style="margin-top:12px;">
+      <strong>Dernières consommations</strong>
+      <div id="listeHistoConso" style="margin-top:6px;"></div>
+    </div>
+  </div>
+
+  <div id="vue-dettes" class="hidden">
+    <div id="ficheMembreCard" class="card hidden"></div>
+    <div id="listeDettes"></div>
+    <button class="action" onclick="copierRelance()">Copier le message de relance</button>
+    <div class="card" style="margin-top:12px;">
+      <strong>Enregistrer un remboursement (partiel ou total)</strong><br/><br/>
+      <select id="rembMembre"></select>
+      <input id="rembMontant" type="number" step="10" placeholder="Montant XPF" style="width:110px;" />
+      <button class="action" onclick="validerRemb()">Encaisser</button>
+    </div>
+  </div>
+
+  <div id="vue-gestion" class="hidden">
+    <div class="card">
+      <strong>Réassort (courses)</strong><br/><br/>
+      <select id="reapproMembre"></select>
+      <select id="reapproBoisson"></select>
+      <input id="reapproQte" type="number" placeholder="+Qté" style="width:70px;" />
+      <input id="reapproCout" type="number" step="10" placeholder="Coût XPF" style="width:100px;" />
+      <button class="action" onclick="validerReappro()">Ajouter au stock</button>
+    </div>
+
+    <div class="card">
+      <strong>Ajouter une boisson</strong><br/><br/>
+      <input id="newNom" placeholder="Nom (ex. Jus pomme)" />
+      <input id="newCat" placeholder="Type (Chaud, Fraîche...)" value="Fraîche" style="width:120px;" />
+      <input id="newPrix" type="number" step="10" placeholder="Prix XPF" style="width:95px;" />
+      <input id="newStock" type="number" placeholder="Stock" style="width:70px;" />
+      <input id="newSeuil" type="number" placeholder="Seuil" value="4" style="width:65px;" />
+      <button class="action" onclick="ajouterBoisson()">Créer</button>
+    </div>
+
+    <div class="card">
+      <strong>Catalogue & affichage à l'accueil</strong>
+      <div style="font-size:12px;color:#475569;margin:4px 0 8px 0;">Champs : Nom • Type • Prix XPF • Stock • Seuil d'alerte</div>
+      <div id="configBoissons"></div>
+    </div>
+
+    <div class="card">
+      <strong>Membres de l'équipe</strong>
+      <div id="configMembres" style="margin-top:8px;"></div>
+      <div class="row-form" style="margin-top:8px;">
+        <input id="ajoutMembrePrenom" placeholder="Nouveau prénom" style="width:140px;" />
+        <button class="secondary" onclick="ajouterMembre()">Ajouter</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const SUPABASE_URL = "https://faegysflrgydumvmlich.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_f3PPcz0xvFrUg-Nn83ipGA_OuZfc5ws";
+
+let state = { membres: [], boissons: [], toutes_boissons: [], alertes: [], historique: [], mouvements: [], remboursements: [] };
+let selectedMembre = Number(localStorage.getItem("membre_id") || 1);
+let ficheMembreId = null;
+let qte = 1;
+let flashByBoisson = {};
+
+async function sb(path, opts = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...opts,
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: opts.prefer || "return=representation",
+      ...(opts.headers || {}),
+    },
+  });
+  if (!res.ok) throw new Error(await res.text());
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+function fmtXpf(val) {
+  return `${Math.round(Number(val) || 0)} XPF`;
+}
+
+function afficherToast(texte) {
+  const el = document.getElementById("statusMsg");
+  el.textContent = texte;
+  el.classList.remove("hidden");
+}
+
+function showTab(name, el) {
+  ["conso", "dettes", "gestion"].forEach(t => document.getElementById("vue-" + t).classList.toggle("hidden", t !== name));
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  el.classList.add("active");
+}
+function setQte(val, el) {
+  qte = val;
+  document.getElementById("qteLibre").value = "";
+  document.querySelectorAll(".qte-btn").forEach(b => b.classList.remove("actif"));
+  el.classList.add("actif");
+}
+function setQteLibre(val) {
+  const n = parseInt(val, 10);
+  if (n && n > 0) {
+    qte = n;
+    document.querySelectorAll(".qte-btn").forEach(b => b.classList.remove("actif"));
+  }
+}
+
+async function charger() {
+  const [membresRows, boissonsRows, mvRows, rembRows] = await Promise.all([
+    sb("membres?select=*&order=id.asc"),
+    sb("boissons?select=*&order=id.asc"),
+    sb("mouvements?select=*&order=id.desc&limit=500"),
+    sb("remboursements?select=*&order=id.desc&limit=500"),
+  ]);
+
+  const mapMembres = Object.fromEntries(membresRows.map(m => [m.id, m.prenom]));
+  const mapBoissons = Object.fromEntries(boissonsRows.map(b => [b.id, b.nom]));
+
+  const membres = membresRows.map(m => {
+    const conso = mvRows.filter(v => v.membre_id === m.id && v.type_mouvement === "conso").reduce((s, v) => s + Number(v.montant || 0), 0);
+    const remb = rembRows.filter(r => r.membre_id === m.id).reduce((s, r) => s + Number(r.montant || 0), 0);
+    return { ...m, solde_du: Math.round(Math.max(0, conso - remb)) };
+  });
+
+  const historique = mvRows
+    .filter(v => v.type_mouvement === "conso")
+    .slice(0, 12)
+    .map(v => ({ ...v, prenom: mapMembres[v.membre_id], boisson_nom: mapBoissons[v.boisson_id] }));
+
+  state = {
+    membres,
+    boissons: boissonsRows.filter(b => Number(b.actif) === 1),
+    toutes_boissons: boissonsRows,
+    alertes: boissonsRows.filter(b => Number(b.stock_actuel) <= Number(b.seuil_alerte)),
+    historique,
+    mouvements: mvRows,
+    remboursements: rembRows,
+  };
+
+  if (!state.membres.some(m => m.id === selectedMembre)) {
+    selectedMembre = state.membres[0] ? state.membres[0].id : null;
+  }
+  if (ficheMembreId && !state.membres.some(m => m.id === ficheMembreId)) {
+    ficheMembreId = null;
+    document.getElementById("ficheMembreCard").classList.add("hidden");
+  }
+  rendre();
+  if (ficheMembreId) ouvrirFicheMembre(ficheMembreId);
+}
+
+function rendre() {
+  const az = document.getElementById("alerteZone");
+  if (state.alertes.length) {
+    az.classList.remove("hidden");
+    az.innerHTML = "<strong>Stock bas — À prévoir aux courses :</strong> " + state.alertes.map(a => `${a.nom} (${a.stock_actuel} restants, seuil ${a.seuil_alerte})`).join(" • ");
+  } else {
+    az.classList.add("hidden");
+  }
+  document.getElementById("membresGrid").innerHTML = state.membres.map(m => `<button class="btn-membre ${m.id === selectedMembre ? "actif" : ""}" onclick="choisirMembre(${m.id})">${m.prenom}</button>`).join("");
+  document.getElementById("boissonsGrid").innerHTML = state.boissons.map(b => {
+    const badgeQte = flashByBoisson[b.id];
+    const estValidee = Boolean(badgeQte);
+    return `<button class="tuile ${b.stock_actuel <= b.seuil_alerte ? "alerte" : ""} ${estValidee ? "validee" : ""}">${estValidee ? `<span class="flash-badge">+${badgeQte}</span>` : ""}<div class="badge-type">${b.categorie}</div><div><strong>${b.nom}</strong></div><div>${fmtXpf(b.prix_unitaire)} • Stock : ${b.stock_actuel}</div></button>`;
+  }).join("");
+  document.querySelectorAll("#boissonsGrid .tuile").forEach((el, idx) => { el.onclick = () => consommer(state.boissons[idx].id); });
+
+  document.getElementById("listeHistoConso").innerHTML = state.historique.length
+    ? state.historique.map(h => `
+        <div class="histo-row">
+          <span><strong>${h.prenom || "Membre"}</strong> : ${h.quantite} × ${h.boisson_nom || "Boisson"} (${fmtXpf(h.montant)})</span>
+          <button class="undo" onclick="retirerConso(${h.id})">Retirer</button>
+        </div>
+      `).join("")
+    : `<div style="font-size:13px;color:#64748b;">Aucune consommation récente.</div>`;
+
+  document.getElementById("listeDettes").innerHTML = state.membres.map(m => `
+    <div class="card dette-row">
+      <div><strong>${m.prenom}</strong> : ${fmtXpf(m.solde_du)} à régler</div>
+      <button class="secondary" onclick="ouvrirFicheMembre(${m.id})">Fiche</button>
+    </div>
+  `).join("");
+
+  const optsMembres = state.membres.map(m => `<option value="${m.id}">${m.prenom}</option>`).join("");
+  document.getElementById("rembMembre").innerHTML = optsMembres;
+  document.getElementById("reapproMembre").innerHTML = optsMembres;
+  document.getElementById("reapproBoisson").innerHTML = state.toutes_boissons.map(b => `<option value="${b.id}">${b.nom} (stock ${b.stock_actuel})</option>`).join("");
+
+  document.getElementById("configMembres").innerHTML = state.membres.map(m => `
+    <div class="row-form">
+      <input id="membre_nom_${m.id}" value="${m.prenom.replace(/"/g, "&quot;")}" style="width:140px;" />
+      <button class="action" onclick="sauverMembre(${m.id})">Enregistrer</button>
+      <button class="danger" onclick="supprimerMembre(${m.id})">Supprimer</button>
+    </div>
+  `).join("");
+
+  document.getElementById("configBoissons").innerHTML = state.toutes_boissons.map(b => `
+    <div class="row-form" style="border-bottom:1px solid #e2e8f0;padding-bottom:8px;opacity:${b.actif ? 1 : 0.6};">
+      <input id="b_nom_${b.id}" value="${b.nom.replace(/"/g, "&quot;")}" style="width:105px;" />
+      <input id="b_cat_${b.id}" value="${b.categorie.replace(/"/g, "&quot;")}" placeholder="Type" style="width:85px;" />
+      <input id="b_prix_${b.id}" type="number" step="10" value="${b.prix_unitaire}" style="width:75px;" />
+      <input id="b_stock_${b.id}" type="number" value="${b.stock_actuel}" style="width:60px;" />
+      <input id="b_seuil_${b.id}" type="number" value="${b.seuil_alerte}" style="width:55px;" />
+      <button class="action" onclick="sauverBoisson(${b.id})">OK</button>
+      <button class="${b.actif ? "muted" : "secondary"}" onclick="basculerBoisson(${b.id})">${b.actif ? "Masquer" : "Afficher"}</button>
+      <button class="danger" onclick="supprimerBoisson(${b.id})">Suppr.</button>
+    </div>
+  `).join("");
+}
+
+function ouvrirFicheMembre(membreId) {
+  ficheMembreId = membreId;
+  const membre = state.membres.find(m => m.id === membreId);
+  if (!membre) return;
+  const mapBoissons = Object.fromEntries(state.toutes_boissons.map(b => [b.id, b.nom]));
+  const consos = state.mouvements.filter(v => v.membre_id === membreId && v.type_mouvement === "conso");
+  const rembs = state.remboursements.filter(r => r.membre_id === membreId);
+
+  const resumeMap = {};
+  consos.forEach(c => {
+    const nom = mapBoissons[c.boisson_id] || "Boisson supprimée";
+    if (!resumeMap[nom]) resumeMap[nom] = { nom, qte: 0, montant: 0 };
+    resumeMap[nom].qte += Number(c.quantite || 0);
+    resumeMap[nom].montant += Number(c.montant || 0);
+  });
+  const resumeBoissons = Object.values(resumeMap).sort((a, b) => b.montant - a.montant);
+
+  const totalConso = Math.round(consos.reduce((s, c) => s + Number(c.montant || 0), 0));
+  const totalRemb = Math.round(rembs.reduce((s, r) => s + Number(r.montant || 0), 0));
+  const soldeDu = Math.round(Math.max(0, totalConso - totalRemb));
+
+  const card = document.getElementById("ficheMembreCard");
+  card.classList.remove("hidden");
+
+  const pills = resumeBoissons.length
+    ? resumeBoissons.map(rb => `<span class="pill">${rb.nom} : ${rb.qte} (${fmtXpf(rb.montant)})</span>`).join("")
+    : `<span style="font-size:12px;color:#64748b;">Aucune boisson consommée.</span>`;
+
+  const lignesConso = consos.length
+    ? consos.map(c => `<div class="histo-row"><span>${(c.date_heure || "").slice(0, 16).replace("T", " ")} — <strong>${c.quantite} × ${mapBoissons[c.boisson_id] || "Boisson supprimée"}</strong> (${fmtXpf(c.montant)})</span><button class="undo" onclick="retirerConso(${c.id})">Retirer</button></div>`).join("")
+    : `<div style="font-size:12px;color:#64748b;">Aucune consommation enregistrée.</div>`;
+
+  const lignesRemb = rembs.length
+    ? rembs.map(r => `<div class="histo-row"><span>${(r.date_heure || "").slice(0, 16).replace("T", " ")} — <strong>+${fmtXpf(r.montant)}</strong> ${r.note ? `(${r.note})` : ""}</span></div>`).join("")
+    : `<div style="font-size:12px;color:#64748b;">Aucun remboursement enregistré.</div>`;
+
+  const solderBtn = soldeDu > 0
+    ? `<button class="secondary" onclick="toutSolder(${membre.id}, ${soldeDu})">Tout solder (${fmtXpf(soldeDu)})</button>`
+    : `<span style="font-size:12px;color:#15803d;font-weight:600;">Solde à jour</span>`;
+
+  card.innerHTML = `
+    <div class="dette-row"><strong>Fiche individuelle — ${membre.prenom}</strong><div style="display:flex;gap:6px;align-items:center;">${solderBtn}<button class="muted" onclick="fermerFicheMembre()">Fermer</button></div></div>
+    <div class="kpis"><div class="kpi">Consommé<strong>${fmtXpf(totalConso)}</strong></div><div class="kpi">Remboursé<strong>${fmtXpf(totalRemb)}</strong></div><div class="kpi">Solde dû<strong>${fmtXpf(soldeDu)}</strong></div></div>
+    <div style="margin-bottom:8px;"><strong style="font-size:12px;">Répartition par boisson :</strong><br/>${pills}</div>
+    <div style="margin-top:8px;"><strong style="font-size:12px;">Historique des consommations :</strong>${lignesConso}</div>
+    <div style="margin-top:8px;"><strong style="font-size:12px;">Historique des remboursements :</strong>${lignesRemb}</div>
+  `;
+}
+
+function fermerFicheMembre() { ficheMembreId = null; document.getElementById("ficheMembreCard").classList.add("hidden"); }
+async function toutSolder(membreId, montantDu) {
+  if (!montantDu || montantDu <= 0) return;
+  await sb("remboursements", { method: "POST", body: JSON.stringify({ membre_id: membreId, montant: Math.round(montantDu), note: "Solde complet" }) });
+  await charger();
+}
+function choisirMembre(id) { selectedMembre = id; localStorage.setItem("membre_id", id); rendre(); }
+
+async function consommer(boisson_id) {
+  if (!selectedMembre) return;
+  const qteValidee = qte;
+  const membreObj = state.membres.find(m => m.id === selectedMembre);
+  const boissonObj = state.boissons.find(b => b.id === boisson_id);
+  if (!boissonObj) return;
+
+  flashByBoisson[boisson_id] = qteValidee;
+  rendre();
+  afficherToast(`${membreObj ? membreObj.prenom : "Membre"} : +${qteValidee} ${boissonObj.nom} enregistré...`);
+
+  const nouveauStock = Math.max(0, Number(boissonObj.stock_actuel) - qteValidee);
+  const montant = Math.round(Number(boissonObj.prix_unitaire) * qteValidee);
+  await sb(`boissons?id=eq.${boisson_id}`, { method: "PATCH", body: JSON.stringify({ stock_actuel: nouveauStock }) });
+  await sb("mouvements", { method: "POST", body: JSON.stringify({ membre_id: selectedMembre, boisson_id, quantite: qteValidee, montant, type_mouvement: "conso" }) });
+
+  setQte(1, document.querySelector(".qte-btn"));
+  await charger();
+  afficherToast(`✓ ${membreObj ? membreObj.prenom : "Membre"} : +${qteValidee} ${boissonObj.nom} (${fmtXpf(montant)})`);
+  setTimeout(() => { delete flashByBoisson[boisson_id]; rendre(); }, 1200);
+}
+
+async function retirerConso(id) {
+  const mv = state.mouvements.find(v => v.id === id);
+  if (!mv) return;
+  const boisson = state.toutes_boissons.find(b => b.id === mv.boisson_id);
+  if (boisson) {
+    await sb(`boissons?id=eq.${boisson.id}`, { method: "PATCH", body: JSON.stringify({ stock_actuel: Number(boisson.stock_actuel) + Number(mv.quantite || 0) }) });
+  }
+  await sb(`mouvements?id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
+  afficherToast("Boisson retirée et stock remis à jour.");
+  await charger();
+}
+
+async function validerRemb() {
+  const montant = Math.round(Number(document.getElementById("rembMontant").value));
+  if (!montant || montant <= 0) return;
+  await sb("remboursements", { method: "POST", body: JSON.stringify({ membre_id: Number(document.getElementById("rembMembre").value), montant, note: "Remboursement caisse" }) });
+  document.getElementById("rembMontant").value = "";
+  await charger();
+}
+
+async function validerReappro() {
+  const membre_id = Number(document.getElementById("reapproMembre").value);
+  const boisson_id = Number(document.getElementById("reapproBoisson").value);
+  const ajout_qte = Math.max(1, parseInt(document.getElementById("reapproQte").value, 10) || 0);
+  const cout_courses = Math.round(Number(document.getElementById("reapproCout").value || 0));
+  const boisson = state.toutes_boissons.find(b => b.id === boisson_id);
+  if (!boisson || !ajout_qte) return;
+  await sb(`boissons?id=eq.${boisson_id}`, { method: "PATCH", body: JSON.stringify({ stock_actuel: Number(boisson.stock_actuel) + ajout_qte }) });
+  await sb("mouvements", { method: "POST", body: JSON.stringify({ membre_id, boisson_id, quantite: ajout_qte, montant: cout_courses, type_mouvement: "reappro" }) });
+  document.getElementById("reapproQte").value = "";
+  document.getElementById("reapproCout").value = "";
+  await charger();
+}
+
+async function ajouterBoisson() {
+  const nom = document.getElementById("newNom").value.trim();
+  if (!nom) return;
+  await sb("boissons", { method: "POST", body: JSON.stringify({ nom, categorie: document.getElementById("newCat").value.trim() || "Boisson", prix_unitaire: Math.round(Number(document.getElementById("newPrix").value || 0)), stock_actuel: parseInt(document.getElementById("newStock").value, 10) || 0, seuil_alerte: parseInt(document.getElementById("newSeuil").value, 10) || 4, actif: 1 }) });
+  document.getElementById("newNom").value = "";
+  await charger();
+}
+
+async function sauverMembre(id) {
+  const prenom = document.getElementById("membre_nom_" + id).value.trim();
+  if (!prenom) return;
+  await sb(`membres?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ prenom }) });
+  await charger();
+}
+
+async function ajouterMembre() {
+  const prenom = document.getElementById("ajoutMembrePrenom").value.trim();
+  if (!prenom) return;
+  await sb("membres", { method: "POST", body: JSON.stringify({ prenom }) });
+  document.getElementById("ajoutMembrePrenom").value = "";
+  await charger();
+}
+
+async function supprimerMembre(id) {
+  await sb(`membres?id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
+  await charger();
+}
+
+async function sauverBoisson(id) {
+  await sb(`boissons?id=eq.${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      nom: document.getElementById("b_nom_" + id).value.trim(),
+      categorie: document.getElementById("b_cat_" + id).value.trim() || "Boisson",
+      prix_unitaire: Math.round(Number(document.getElementById("b_prix_" + id).value || 0)),
+      stock_actuel: parseInt(document.getElementById("b_stock_" + id).value, 10) || 0,
+      seuil_alerte: parseInt(document.getElementById("b_seuil_" + id).value, 10) || 0,
+    }),
+  });
+  await charger();
+}
+
+async function basculerBoisson(id) {
+  const b = state.toutes_boissons.find(x => x.id === id);
+  if (!b) return;
+  await sb(`boissons?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ actif: b.actif ? 0 : 1 }) });
+  await charger();
+}
+
+async function supprimerBoisson(id) {
+  await sb(`boissons?id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
+  await charger();
+}
+
+function copierRelance() {
+  const lignes = state.membres.filter(m => m.solde_du > 0).map(m => `- ${m.prenom} : ${fmtXpf(m.solde_du)}`);
+  const texte = lignes.length ? "Rappel caisse café/boissons :\n" + lignes.join("\n") : "Aucune dette en cours sur la caisse.";
+  navigator.clipboard?.writeText(texte);
+  alert(texte);
+}
+
+charger().catch(err => afficherToast("Erreur Supabase : " + err.message));
+</script>
+</body>
+</html>
